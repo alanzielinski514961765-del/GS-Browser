@@ -8,7 +8,7 @@ if ([string]::IsNullOrWhiteSpace($installDir)) {
 
 New-Item -ItemType Directory -Path $installDir -Force | Out-Null
 
-$tmpDir = Join-Path $env:TEMP ("gs_setup_" + [guid]::NewGuid().ToString("N"))
+$tmpDir = "C:\Temp\gs_setup_" + [guid]::NewGuid().ToString("N")
 New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -42,12 +42,27 @@ Invoke-WebRequest -Uri "https://download.mozilla.org/?product=firefox-esr-latest
 Write-Host "Instalacja bazowego silnika..." -ForegroundColor Yellow
 $ffTarget = Join-Path $tmpDir "gecko-base"
 New-Item -ItemType Directory -Path $ffTarget -Force | Out-Null
-Start-Process -FilePath $ffExe -ArgumentList "/S /D=$ffTarget" -Wait -ErrorAction SilentlyContinue
+Start-Process -FilePath $ffExe -ArgumentList "/S" -Wait -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 2
 
-if (Test-Path "$ffTarget\firefox.exe") {
-    Copy-Item "$ffTarget\*" -Destination $installDir -Recurse -Force
-} elseif (Test-Path "C:\Program Files\Mozilla Firefox\firefox.exe") {
-    Copy-Item "C:\Program Files\Mozilla Firefox\*" -Destination $installDir -Recurse -Force
+$foundEngine = $false
+$possibleDirs = @(
+    $ffTarget,
+    "C:\Program Files\Mozilla Firefox",
+    "C:\Program Files (x86)\Mozilla Firefox"
+)
+
+foreach ($cand in $possibleDirs) {
+    if (Test-Path (Join-Path $cand "firefox.exe")) {
+        Write-Host "Kopiowanie silnika z: $cand" -ForegroundColor Yellow
+        Copy-Item "$cand\*" -Destination $installDir -Recurse -Force -ErrorAction SilentlyContinue
+        $foundEngine = $true
+        break
+    }
+}
+
+if (-not $foundEngine) {
+    Write-Host "UWAGA: Nie znaleziono firefox.exe po instalacji bazowego silnika!" -ForegroundColor Red
 }
 
 New-Item -ItemType Directory -Path "$installDir\distribution" -Force | Out-Null
@@ -74,25 +89,14 @@ foreach ($entry in $filesMap.GetEnumerator()) {
 
 $startpagePath = "$installDir\gs-profile\chrome\startpage\index.html"
 if (-not (Test-Path $startpagePath)) {
-    @"
-<!DOCTYPE html>
-<html lang="pl">
-<head>
-  <meta charset="UTF-8" />
-  <title>GS Grid</title>
-  <style>
-    body { margin: 0; background: #0d0f14; color: #e8ecf3; font-family: Segoe UI, sans-serif; display: grid; place-items: center; height: 100vh; }
-    .box { text-align: center; padding: 32px; border: 1px solid #242936; border-radius: 12px; background: #141821; }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <h1>GS BROWSER</h1>
-    <p>GS Grid gotowy do konfiguracji w <code>ui-gx/startpage/index.html</code></p>
-  </div>
-</body>
-</html>
-"@ | Set-Content -Path $startpagePath -Encoding UTF8
+    @(
+        '<!DOCTYPE html>',
+        '<html lang="pl">',
+        '<head><meta charset="UTF-8" /><title>GS Grid</title></head>',
+        '<body style="background:#0d0f14;color:#e8ecf3;font-family:Segoe UI,sans-serif;display:grid;place-items:center;height:100vh;margin:0;">',
+        '  <div><h1>GS BROWSER</h1><p>GS Grid gotowy</p></div>',
+        '</body></html>'
+    ) | Set-Content -Path $startpagePath -Encoding UTF8
 }
 
 $startpageUrl = "file:///" + ($startpagePath -replace "\\", "/")
@@ -119,6 +123,11 @@ $shortcut.Arguments = "-profile `"$installDir\gs-profile`" -no-remote"
 $shortcut.WorkingDirectory = $installDir
 $shortcut.Save()
 
-Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+try {
+    if (Test-Path $tmpDir) {
+        Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+} catch {}
+
 Write-Host "GS BROWSER zainstalowany w: $installDir" -ForegroundColor Green
-Start-Sleep -Seconds 2
+Start-Sleep -Seconds 3
