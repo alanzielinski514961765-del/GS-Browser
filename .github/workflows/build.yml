@@ -1,4 +1,4 @@
-name: Build GS BROWSER (Windows)
+name: Build GS BROWSER Installer (Windows)
 
 on:
   push:
@@ -10,86 +10,135 @@ permissions:
   contents: write
 
 jobs:
-  build-windows:
+  build-installer:
     runs-on: windows-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Firefox ESR (win64) base
+      - name: Prepare embedded payload for installer
         shell: pwsh
         run: |
-          $url = "https://download.mozilla.org/?product=firefox-esr-latest-ssl&os=win64&lang=pl"
-          Invoke-WebRequest -Uri $url -OutFile "firefox-esr-setup.exe"
+          New-Item -ItemType Directory -Path "installer-src\payload" -Force | Out-Null
 
-      - name: Extract Firefox ESR installer (7z)
-        shell: pwsh
-        run: |
-          7z x firefox-esr-setup.exe -o"build\gs-browser" -y | Out-Null
-          if (Test-Path "build\gs-browser\core") {
-            Copy-Item "build\gs-browser\core\*" -Destination "build\gs-browser" -Recurse -Force
+          if (Test-Path "core-gecko") {
+            Copy-Item "core-gecko" -Destination "installer-src\payload\core-gecko" -Recurse -Force
+          }
+          if (Test-Path "ui-gx") {
+            Copy-Item "ui-gx" -Destination "installer-src\payload\ui-gx" -Recurse -Force
+          }
+          if (Test-Path "control-panel") {
+            Copy-Item "control-panel" -Destination "installer-src\payload\control-panel" -Recurse -Force
           }
 
-      - name: Inject GS Core (policies.json and user.js)
-        shell: pwsh
-        run: |
-          $dest = "build\gs-browser"
-          New-Item -ItemType Directory -Path "$dest\distribution" -Force | Out-Null
-          New-Item -ItemType Directory -Path "$dest\gs-profile\chrome\startpage" -Force | Out-Null
+          $payloadZip = "installer-src\gs-payload.zip"
+          Compress-Archive -Path "installer-src\payload\*" -DestinationPath $payloadZip -Force
+          $b64Payload = [Convert]::ToBase64String([IO.File]::ReadAllBytes($payloadZip))
 
-          Copy-Item "core-gecko\policies.json" -Destination "$dest\distribution\policies.json" -Force
-          Copy-Item "core-gecko\user.js" -Destination "$dest\gs-profile\user.js" -Force
-          Copy-Item "ui-gx\userChrome.css" -Destination "$dest\gs-profile\chrome\userChrome.css" -Force
-          Copy-Item "ui-gx\startpage\index.html" -Destination "$dest\gs-profile\chrome\startpage\index.html" -Force
-          Copy-Item "control-panel\gs-control.ps1" -Destination "$dest\gs-control.ps1" -Force
+          $installerScript = @"
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-          $startpagePath = (Resolve-Path "$dest\gs-profile\chrome\startpage\index.html").Path -replace "\\", "/"
-          $localPref = @"
-          // GS BROWSER local bootstrap
-          pref("general.config.filename", "gs-browser.cfg");
-          pref("general.config.obscure_value", 0);
+          `$defaultDir = Join-Path `$env:LOCALAPPDATA "GS-BROWSER"
+          `$installDir = Read-Host "Sciezka instalacji GS BROWSER [Enter = `$defaultDir]"
+          if ([string]::IsNullOrWhiteSpace(`$installDir)) {
+            `$installDir = `$defaultDir
+          }
+
+          Write-Host "Tworzenie folderu: `$installDir" -ForegroundColor Cyan
+          New-Item -ItemType Directory -Path `$installDir -Force | Out-Null
+
+          `$tmpDir = Join-Path `$env:TEMP ("gs_setup_" + [guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path `$tmpDir -Force | Out-Null
+
+          `$ffSetup = Join-Path `$tmpDir "firefox-esr-setup.exe"
+          Write-Host "Pobieranie silnika Gecko (Firefox ESR win64)..." -ForegroundColor Cyan
+          Invoke-WebRequest -Uri "https://download.mozilla.org/?product=firefox-esr-latest-ssl&os=win64&lang=pl" -OutFile `$ffSetup
+
+          Write-Host "Wypakowywanie silnika..." -ForegroundColor Cyan
+          Start-Process -FilePath `$ffSetup -ArgumentList "/S" -Wait -ErrorAction SilentlyContinue
+
+          # Kopiowanie zainstalowanego bazowego Firefox ESR jeśli istnieje, lub rozpakowanie archiwum
+          `$ffDefault64 = "C:\Program Files\Mozilla Firefox"
+          `$ffDefault86 = "C:\Program Files (x86)\Mozilla Firefox"
+          if (Test-Path "`$ffDefault64\firefox.exe") {
+            Copy-Item "`$ffDefault64\*" -Destination `$installDir -Recurse -Force
+          } elseif (Test-Path "`$ffDefault86\firefox.exe") {
+            Copy-Item "`$ffDefault86\*" -Destination `$installDir -Recurse -Force
+          }
+
+          # Rozpakowanie wbudowanego payloadu GS BROWSER
+          `$payloadZipPath = Join-Path `$tmpDir "gs-payload.zip"
+          [IO.File]::WriteAllBytes(`$payloadZipPath, [Convert]::FromBase64String("$b64Payload"))
+          `$gsDataDir = Join-Path `$tmpDir "gs-data"
+          [System.IO.Compression.ZipFile]::ExtractToDirectory(`$payloadZipPath, `$gsDataDir)
+
+          New-Item -ItemType Directory -Path "`$installDir\distribution" -Force | Out-Null
+          New-Item -ItemType Directory -Path "`$installDir\gs-profile\chrome\startpage" -Force | Out-Null
+
+          if (Test-Path "`$gsDataDir\core-gecko\policies.json") {
+            Copy-Item "`$gsDataDir\core-gecko\policies.json" -Destination "`$installDir\distribution\policies.json" -Force
+          }
+          if (Test-Path "`$gsDataDir\core-gecko\user.js") {
+            Copy-Item "`$gsDataDir\core-gecko\user.js" -Destination "`$installDir\gs-profile\user.js" -Force
+          }
+          if (Test-Path "`$gsDataDir\ui-gx\userChrome.css") {
+            Copy-Item "`$gsDataDir\ui-gx\userChrome.css" -Destination "`$installDir\gs-profile\chrome\userChrome.css" -Force
+          }
+          if (Test-Path "`$gsDataDir\ui-gx\startpage\index.html") {
+            Copy-Item "`$gsDataDir\ui-gx\startpage\index.html" -Destination "`$installDir\gs-profile\chrome\startpage\index.html" -Force
+          }
+          if (Test-Path "`$gsDataDir\control-panel\gs-control.ps1") {
+            Copy-Item "`$gsDataDir\control-panel\gs-control.ps1" -Destination "`$installDir\gs-control.ps1" -Force
+          }
+
+          `$startpageUrl = "file:///" + ((Join-Path `$installDir "gs-profile\chrome\startpage\index.html") -replace "\\", "/")
+          New-Item -ItemType Directory -Path "`$installDir\defaults\pref" -Force | Out-Null
+          @"
+pref("general.config.filename", "gs-browser.cfg");
+pref("general.config.obscure_value", 0);
+"@ | Set-Content -Path "`$installDir\defaults\pref\gs-browser.js" -Encoding UTF8
+
+          @"
+try {
+  defaultPref("browser.startup.homepage", "`$startpageUrl");
+  defaultPref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+} catch(e) {}
+"@ | Set-Content -Path "`$installDir\gs-browser.cfg" -Encoding UTF8
+
+          # Tworzenie skrótu na pulpicie
+          `$desktop = [Environment]::GetFolderPath("Desktop")
+          `$shortcutPath = Join-Path `$desktop "GS BROWSER.lnk"
+          `$wsh = New-Object -ComObject WScript.Shell
+          `$shortcut = `$wsh.CreateShortcut(`$shortcutPath)
+          `$shortcut.TargetPath = Join-Path `$installDir "firefox.exe"
+          `$shortcut.Arguments = "-profile `"`$installDir\gs-profile`" -no-remote"
+          `$shortcut.WorkingDirectory = `$installDir
+          `$shortcut.Save()
+
+          Remove-Item -Path `$tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host "GS BROWSER zainstalowany pomyslnie!" -ForegroundColor Green
+          Start-Sleep -Seconds 2
           "@
-          New-Item -ItemType Directory -Path "$dest\defaults\pref" -Force | Out-Null
-          Set-Content -Path "$dest\defaults\pref\gs-browser.js" -Value $localPref -Encoding UTF8
 
-          $cfgContent = @"
-          // GS BROWSER config
-          try {
-            defaultPref("browser.startup.homepage", "file:///$startpagePath");
-            defaultPref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
-          } catch(e) {}
-          "@
-          Set-Content -Path "$dest\gs-browser.cfg" -Value $cfgContent -Encoding UTF8
+          Set-Content -Path "installer-src\setup.ps1" -Value $installerScript -Encoding UTF8
 
-      - name: Build GS-Browser.exe wrapper
+      - name: Compile GS-Browser-Setup.exe
         shell: pwsh
         run: |
           Install-Module -Name ps2exe -Force -Scope CurrentUser
-          $wrapperCode = @"
-          `$root = Split-Path -Parent ([System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName)
-          `$exe = Join-Path `$root "firefox.exe"
-          `$profileDir = Join-Path `$root "gs-profile"
-          Start-Process -FilePath `$exe -ArgumentList @("-profile", "`$profileDir", "-no-remote")
-          "@
-          $wrapperPs1 = Join-Path $env:TEMP "gs-launcher-entry.ps1"
-          Set-Content -Path $wrapperPs1 -Value $wrapperCode -Encoding UTF8
-          Invoke-PS2EXE -InputFile $wrapperPs1 -OutputFile "build\gs-browser\GS-Browser.exe" -NoConsole -Title "GS BROWSER" -Product "GS BROWSER" -Version "0.1.0.0"
+          Invoke-PS2EXE -InputFile "installer-src\setup.ps1" -OutputFile "GS-Browser-Setup.exe" -Title "GS BROWSER Setup" -Product "GS BROWSER" -Version "0.1.0.0"
 
-      - name: Create release archive
-        shell: pwsh
-        run: |
-          Compress-Archive -Path "build\gs-browser\*" -DestinationPath "GS-Browser-v0.1.0-win64.zip" -Force
-
-      - name: Upload build artifact
+      - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GS-Browser-win64
-          path: GS-Browser-v0.1.0-win64.zip
+          name: GS-Browser-Setup-win64
+          path: GS-Browser-Setup.exe
 
-      - name: Publish GitHub Release on tag push
+      - name: Publish installer on tag push
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: GS-Browser-v0.1.0-win64.zip
+          files: GS-Browser-Setup.exe
           
