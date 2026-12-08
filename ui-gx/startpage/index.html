@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GS Grid — GS BROWSER</title>
+  <style>
+    :root {
+      --bg: #0c0e13;
+      --card: #151923;
+      --border: #252c3d;
+      --accent: #ff2a55;
+      --text: #f4f6fa;
+      --muted: #8f98ad;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Segoe UI, system-ui, sans-serif;
+      background: radial-gradient(circle at top right, rgba(255,42,85,0.14), transparent 45%), var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .brand {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      margin-bottom: 6px;
+    }
+    .brand span { color: var(--accent); }
+    .sub { color: var(--muted); margin-bottom: 24px; font-size: 14px; }
+    .search-box {
+      width: 100%;
+      max-width: 620px;
+      margin-bottom: 28px;
+    }
+    .search-box input {
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+    }
+    .search-box input:focus { border-color: var(--accent); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 14px;
+      width: 100%;
+      max-width: 620px;
+    }
+    .tile {
+      display: block;
+      text-decoration: none;
+      color: var(--text);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+      font-weight: 600;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .tile:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="brand">GS <span>BROWSER</span></div>
+  <div class="sub">GS Grid • Silnik Gecko • Szybki start</div>
+  <form class="search-box" action="https://duckduckgo.com/" method="get">
+    <input type="text" name="q" placeholder="Szukaj w sieci..." autofocus />
+  </form>
+  <div class="grid">
+    <a class="tile" href="https://github.com">GitHub</a>
+    <a class="tile" href="https://modrinth.com">Modrinth</a>
+    <a class="tile" href="https://www.youtube.com">YouTube</a>
+    <a class="tile" href="about:memory">GS Pulse / Memory</a>
+  </div>
+</body>
+</html>
