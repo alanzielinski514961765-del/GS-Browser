@@ -1,0 +1,41 @@
+/* GS Skins + GS Dock — ciemny motyw z akcentem i bocznym paskiem */
+:root {
+  --gs-bg-dark: #0e1015;
+  --gs-bg-panel: #151922;
+  --gs-bg-hover: #1e2432;
+  --gs-accent: #ff2a55;
+  --gs-text: #f3f5f8;
+  --gs-border: #262d3d;
+}
+
+#navigator-toolbox,
+#TabsToolbar,
+#nav-bar,
+#PersonalToolbar {
+  background-color: var(--gs-bg-dark) !important;
+  color: var(--gs-text) !important;
+  border-color: var(--gs-border) !important;
+}
+
+.tabbrowser-tab[selected="true"] .tab-background {
+  background-color: var(--gs-bg-panel) !important;
+  box-shadow: inset 0 -2px 0 var(--gs-accent) !important;
+}
+
+#urlbar-background {
+  background-color: var(--gs-bg-panel) !important;
+  border: 1px solid var(--gs-border) !important;
+  color: var(--gs-text) !important;
+}
+
+/* GS Dock — wydzielenie bocznego paska / panelu bocznego */
+#sidebar-box {
+  background-color: var(--gs-bg-panel) !important;
+  border-right: 1px solid var(--gs-border) !important;
+}
+
+#sidebar-header {
+  background-color: var(--gs-bg-dark) !important;
+  color: var(--gs-text) !important;
+  border-bottom: 1px solid var(--gs-border) !important;
+}
