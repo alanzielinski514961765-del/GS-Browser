@@ -1,0 +1,7 @@
+build/
+*.zip
+*.exe
+!control-panel/*.ps1
+.vs/
+bin/
+obj/
