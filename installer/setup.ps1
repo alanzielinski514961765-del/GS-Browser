@@ -11,9 +11,33 @@ New-Item -ItemType Directory -Path $installDir -Force | Out-Null
 $tmpDir = Join-Path $env:TEMP ("gs_setup_" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
 
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+function Get-GsAsset {
+    param(
+        [string]$RepoPath,
+        [string]$OutFile
+    )
+
+    $localCandidate = Join-Path (Get-Location) $RepoPath
+    if (Test-Path $localCandidate) {
+        Copy-Item $localCandidate -Destination $OutFile -Force
+        return $true
+    }
+
+    $rawUrl = "https://raw.githubusercontent.com/alanzielinski514961765-del/GS-Browser/main/$RepoPath"
+    try {
+        Invoke-WebRequest -Uri $rawUrl -OutFile $OutFile -UseBasicParsing -ErrorAction Stop
+        return $true
+    } catch {
+        Write-Host "Uwaga: nie udalo sie pobrac $RepoPath" -ForegroundColor DarkYellow
+        return $false
+    }
+}
+
 $ffExe = Join-Path $tmpDir "firefox-esr-setup.exe"
 Write-Host "Pobieranie silnika Gecko (Firefox ESR)..." -ForegroundColor Yellow
-Invoke-WebRequest -Uri "https://download.mozilla.org/?product=firefox-esr-latest-ssl&os=win64&lang=pl" -OutFile $ffExe
+Invoke-WebRequest -Uri "https://download.mozilla.org/?product=firefox-esr-latest-ssl&os=win64&lang=pl" -OutFile $ffExe -UseBasicParsing
 
 Write-Host "Instalacja bazowego silnika..." -ForegroundColor Yellow
 $ffTarget = Join-Path $tmpDir "gecko-base"
@@ -29,25 +53,49 @@ if (Test-Path "$ffTarget\firefox.exe") {
 New-Item -ItemType Directory -Path "$installDir\distribution" -Force | Out-Null
 New-Item -ItemType Directory -Path "$installDir\gs-profile\chrome\startpage" -Force | Out-Null
 
-# Kopiowanie plikow z biezacego katalogu roboczego (jesli uruchomiono z folderu repo)
-$repoRoot = Get-Location
-if (Test-Path "$repoRoot\core-gecko\policies.json") {
-    Copy-Item "$repoRoot\core-gecko\policies.json" -Destination "$installDir\distribution\policies.json" -Force
-}
-if (Test-Path "$repoRoot\core-gecko\user.js") {
-    Copy-Item "$repoRoot\core-gecko\user.js" -Destination "$installDir\gs-profile\user.js" -Force
-}
-if (Test-Path "$repoRoot\ui-gx\userChrome.css") {
-    Copy-Item "$repoRoot\ui-gx\userChrome.css" -Destination "$installDir\gs-profile\chrome\userChrome.css" -Force
-}
-if (Test-Path "$repoRoot\ui-gx\startpage\index.html") {
-    Copy-Item "$repoRoot\ui-gx\startpage\index.html" -Destination "$installDir\gs-profile\chrome\startpage\index.html" -Force
-}
-if (Test-Path "$repoRoot\control-panel\gs-control.ps1") {
-    Copy-Item "$repoRoot\control-panel\gs-control.ps1" -Destination "$installDir\gs-control.ps1" -Force
+Write-Host "Pobieranie plikow GS BROWSER z repozytorium..." -ForegroundColor Yellow
+
+$filesMap = @{
+    "core-gecko/policies.json"         = "$installDir\distribution\policies.json"
+    "core-gecko/user.js"               = "$installDir\gs-profile\user.js"
+    "ui-gx/userChrome.css"             = "$installDir\gs-profile\chrome\userChrome.css"
+    "ui-gx/startpage/index.html"       = "$installDir\gs-profile\chrome\startpage\index.html"
+    "control-panel/gs-control.ps1"     = "$installDir\gs-control.ps1"
 }
 
-$startpageUrl = "file:///" + ((Join-Path $installDir "gs-profile\chrome\startpage\index.html") -replace "\\", "/")
+foreach ($entry in $filesMap.GetEnumerator()) {
+    $ok = Get-GsAsset -RepoPath $entry.Key -OutFile $entry.Value
+    if ($ok) {
+        Write-Host "  [OK] $($entry.Key)" -ForegroundColor Green
+    } else {
+        Write-Host "  [POMINIETO] $($entry.Key)" -ForegroundColor DarkYellow
+    }
+}
+
+$startpagePath = "$installDir\gs-profile\chrome\startpage\index.html"
+if (-not (Test-Path $startpagePath)) {
+    @"
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <title>GS Grid</title>
+  <style>
+    body { margin: 0; background: #0d0f14; color: #e8ecf3; font-family: Segoe UI, sans-serif; display: grid; place-items: center; height: 100vh; }
+    .box { text-align: center; padding: 32px; border: 1px solid #242936; border-radius: 12px; background: #141821; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>GS BROWSER</h1>
+    <p>GS Grid gotowy do konfiguracji w <code>ui-gx/startpage/index.html</code></p>
+  </div>
+</body>
+</html>
+"@ | Set-Content -Path $startpagePath -Encoding UTF8
+}
+
+$startpageUrl = "file:///" + ($startpagePath -replace "\\", "/")
 
 New-Item -ItemType Directory -Path "$installDir\defaults\pref" -Force | Out-Null
 @(
@@ -62,7 +110,6 @@ New-Item -ItemType Directory -Path "$installDir\defaults\pref" -Force | Out-Null
     '} catch(e) {}'
 ) | Set-Content -Path "$installDir\gs-browser.cfg" -Encoding UTF8
 
-# Skrot na pulpicie uruchamiajacy profil GS BROWSER
 $desktop = [Environment]::GetFolderPath("Desktop")
 $shortcutPath = Join-Path $desktop "GS BROWSER.lnk"
 $wsh = New-Object -ComObject WScript.Shell
@@ -73,5 +120,5 @@ $shortcut.WorkingDirectory = $installDir
 $shortcut.Save()
 
 Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
-Write-Host "Gotowe! Zainstalowano w: $installDir" -ForegroundColor Green
+Write-Host "GS BROWSER zainstalowany w: $installDir" -ForegroundColor Green
 Start-Sleep -Seconds 2
