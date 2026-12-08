@@ -19,13 +19,14 @@ jobs:
           if (Test-Path "installer/setup.ps1") {
             Copy-Item "installer/setup.ps1" -Destination "build/setup.ps1" -Force
           } else {
-            @'
-Write-Host "GS BROWSER Setup" -ForegroundColor Cyan
-$target = Join-Path $env:LOCALAPPDATA "GS-BROWSER"
-New-Item -ItemType Directory -Path $target -Force | Out-Null
-Write-Host "Folder gotowy: $target" -ForegroundColor Green
-Start-Sleep -Seconds 2
-'@ | Set-Content -Path "build/setup.ps1" -Encoding UTF8
+            $lines = @(
+              'Write-Host "GS BROWSER Setup" -ForegroundColor Cyan'
+              '$target = Join-Path $env:LOCALAPPDATA "GS-BROWSER"'
+              'New-Item -ItemType Directory -Path $target -Force | Out-Null'
+              'Write-Host "Folder gotowy: $target" -ForegroundColor Green'
+              'Start-Sleep -Seconds 2'
+            )
+            Set-Content -Path "build/setup.ps1" -Value $lines -Encoding UTF8
           }
 
       - name: Build GS-Browser-Setup.exe
